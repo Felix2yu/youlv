@@ -26,6 +26,8 @@ import type {
   Weather,
   ActivityStat
 } from './types';
+import { ApiError as TransportApiError, createHttpClient } from './http-client';
+import type { RequestOptions } from './http-client';
 
 // 访问令牌存在本地：服务端设了 YOULV_TOKEN 时，前端必须带上它才能取数。
 // 存 localStorage 而不是让用户每次输，是因为这是单人自托管应用，
@@ -69,38 +71,40 @@ export class ApiError extends Error {
   }
 }
 
-async function json<T>(path: string, init?: RequestInit): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(path, { ...init, headers: authHeaders(init?.headers) });
-  } catch (e) {
-    // fetch 只在网络层失败时 reject（服务没起、断网、被中断），此时抛的是
-    // 浏览器原生的 TypeError，英文文案（"Failed to fetch"）会直接出现在中文
-    // 界面上。这里统一翻掉。
-    if (e instanceof DOMException && e.name === 'AbortError') throw e;
-    throw new Error('连不上服务，检查一下它还跑着吗');
-  }
-  const text = await res.text();
-  let body: unknown = null;
-  if (text) {
-    try {
-      body = JSON.parse(text);
-    } catch {
-      // 健康检查之类返回非 JSON 时不必硬解，交给调用方按 text 处理
-    }
-  }
-  if (!res.ok) {
+// 传输层统一走 sync 副本 ./http-client（超时、调用方信号合并、先取 text 再容错 JSON）。
+// 本仓只保留 envelope/鉴权适配：
+// - 错误体统一是 {"error": "..."}；401 换成「去设置填令牌」的行动文案；
+// - X-Auth-Token 存 localStorage，每次请求经 authHeaders 动态注入，设置页改完立即生效；
+// - 边界内把传输层 ApiError 转回本仓 ApiError 抛出（Import.tsx 用 instanceof 识别），
+//   页面与 useAsync 仍只消费 Error.message。
+const httpClient = createHttpClient({
+  resolveErrorMessage: (ctx) => {
     // 401 单独翻译：用户看到「缺少或无效的访问令牌」得知道去哪儿补。
-    if (res.status === 401) {
-      throw new ApiError('服务端要求访问令牌：请到「设置」里填一下', 401);
+    if (ctx.status === 401) return '服务端要求访问令牌：请到「设置」里填一下';
+    if (ctx.jsonOk && ctx.json && typeof ctx.json === 'object' && 'error' in ctx.json) {
+      return String((ctx.json as { error: unknown }).error);
     }
-    const msg =
-      body && typeof body === 'object' && 'error' in body
-        ? String((body as { error: unknown }).error)
-        : `请求失败（${res.status}）`;
-    throw new ApiError(msg, res.status);
+    return `请求失败（${ctx.status}）`;
   }
-  return body as T;
+});
+
+async function json<T>(path: string, init?: RequestOptions): Promise<T> {
+  try {
+    return await httpClient.request<T>(path, {
+      ...init,
+      headers: authHeaders(init?.headers)
+    });
+  } catch (e) {
+    // 调用方主动取消（导入预览/提交的 AbortController）保留原生 AbortError 语义。
+    if (e instanceof DOMException && e.name === 'AbortError') throw e;
+    if (e instanceof TransportApiError) {
+      // fetch 只在网络层失败时 reject（服务没起、断网），传输层归一为 status=0/NETWORK；
+      // 沿用本仓旧文案，别让英文 "Failed to fetch" 直接出现在中文界面上。
+      if (e.code === 'NETWORK') throw new Error('连不上服务，检查一下它还跑着吗');
+      throw new ApiError(e.message, e.status);
+    }
+    throw e;
+  }
 }
 
 function qs(params: Record<string, string | number | boolean | undefined | null>): string {
@@ -189,10 +193,8 @@ export const api = {
       body: JSON.stringify(b)
     }),
 
-  deleteVisit: (id: number) =>
-    fetch(`/api/visits/${id}`, { method: 'DELETE', headers: authHeaders() }).then((r) => {
-      if (!r.ok) throw new ApiError('删除失败', r.status);
-    }),
+  // 删除走统一传输层：后端 {error} 文案经 resolveErrorMessage 进入本地 ApiError。
+  deleteVisit: (id: number) => json<void>(`/api/visits/${id}`, { method: 'DELETE' }),
 
   activities: () => json<{ items: Activity[] }>('/api/activities').then((r) => r.items),
 
@@ -227,14 +229,22 @@ export const api = {
     return json<{ items: DetectItem[] }>('/api/imports/detect', {
       method: 'POST',
       body: fd,
-      signal: AbortSignal.timeout(90_000)
+      signal: AbortSignal.timeout(90_000),
+      // 该端点本来就有 90s 信号兜底，不再叠加传输层默认 30s 超时。
+      timeoutMs: 0
     }).then((r) => r.items);
   },
 
   preview: (files: File[], signal?: AbortSignal) => {
     const fd = new FormData();
     for (const f of files) fd.append('files', f, f.name);
-    return json<Report>('/api/imports/preview', { method: 'POST', body: fd, signal });
+    // 大 CSV 预检可能远超 30s：关闭传输层超时，取消只由调用方 signal 决定。
+    return json<Report>('/api/imports/preview', {
+      method: 'POST',
+      body: fd,
+      signal,
+      timeoutMs: 0
+    });
   },
 
   // signal 让长导入可以中途取消：写入一万多行要一两秒到几十秒，
@@ -244,12 +254,16 @@ export const api = {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(d),
-      signal
+      signal,
+      // 万行提交注释明确可达几十秒，不能被默认 30s 掐断。
+      timeoutMs: 0
     }),
 
   rollback: (batchNo: string) =>
     json<RollbackResult>(`/api/imports/${encodeURIComponent(batchNo)}/rollback`, {
-      method: 'POST'
+      method: 'POST',
+      // 整批回滚要删多行，沿用旧实现的无客户端超时。
+      timeoutMs: 0
     }),
 
   // 清空全部导入数据与批次记录（不可撤销）。confirm 是后端要求的显式确认标记。
@@ -257,7 +271,9 @@ export const api = {
     json<PurgeResult>('/api/imports/purge', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ confirm: 'PURGE' })
+      body: JSON.stringify({ confirm: 'PURGE' }),
+      // 清空全库可能删除大量行，不设客户端超时。
+      timeoutMs: 0
     }),
 
   imports: (limit = 50) =>
@@ -291,21 +307,6 @@ export const api = {
       body: JSON.stringify(patch)
     }),
 
-  deleteImport: async (batchNo: string) => {
-    const res = await fetch(`/api/imports/${encodeURIComponent(batchNo)}`, {
-      method: 'DELETE',
-      headers: authHeaders()
-    });
-    if (!res.ok) {
-      const body = await res.text();
-      let msg = `删除失败（${res.status}）`;
-      try {
-        const j = JSON.parse(body) as { error?: string };
-        if (j.error) msg = j.error;
-      } catch {
-        // 非 JSON 错误体，用默认文案
-      }
-      throw new ApiError(msg, res.status);
-    }
-  }
+  deleteImport: (batchNo: string) =>
+    json<void>(`/api/imports/${encodeURIComponent(batchNo)}`, { method: 'DELETE' })
 };
