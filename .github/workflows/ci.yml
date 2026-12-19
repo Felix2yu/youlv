@@ -91,7 +91,7 @@ jobs:
 
           ok=0
           for i in $(seq 1 30); do
-            if docker exec youlv-smoke wget -q -O- http://127.0.0.1:8802/api/health 2>/dev/null \
+            if docker exec youlv-smoke wget -q -O- http://127.0.0.1:8802/healthz 2>/dev/null \
                  | grep -q '"ok":true'; then
               echo "健康检查通过（第 $i 次）"
               ok=1

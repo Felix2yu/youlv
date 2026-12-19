@@ -32,9 +32,9 @@ VOLUME ["/app/data"]
 
 EXPOSE 8802
 
-# 健康检查走 /api/health
+# 健康检查走 /healthz（旧 /api/health 保留为别名）
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD wget -q -O- http://127.0.0.1:8802/api/health >/dev/null || exit 1
+    CMD wget -q -O- http://127.0.0.1:8802/healthz >/dev/null || exit 1
 
 # ENTRYPOINT 由基镜提供（PUID/PGID 降权后 exec 本命令），这里只给服务命令
 CMD ["/app/youlv", "-addr", ":8802"]
