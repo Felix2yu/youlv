@@ -93,7 +93,7 @@ func (s *Server) settingsUpdate(w http.ResponseWriter, r *http.Request) error {
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&p); err != nil {
-		writeErr(w, http.StatusBadRequest, "设置项无法识别："+err.Error())
+		writeErr(w, http.StatusBadRequest, "请求体不是合法 JSON，或包含无法识别的设置项")
 		return nil
 	}
 	set, err := s.st.SaveSettings(r.Context(), p)
