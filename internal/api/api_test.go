@@ -11,6 +11,7 @@ import (
 	"github.com/Felix2yu/youlv/internal/importer"
 	"github.com/Felix2yu/youlv/internal/store"
 	"github.com/Felix2yu/youlv/internal/testdb"
+	"github.com/Felix2yu/youlv/internal/web"
 )
 
 func newTestServer(t *testing.T) *Server {
@@ -238,15 +239,21 @@ func TestMapPointsRejectsBadBBox(t *testing.T) {
 	}
 }
 
-// 未匹配的 /api/ 路径按设计回退到前端（SPA 深链由前端路由接管），
-// 但绝不能变成服务端错误，也不能伪装成一次成功的 JSON 响应。
+// 未匹配的 /api/ 路径：有前端产物时按设计回退到前端（SPA 深链由前端路由接管），
+// 本地未构建前端时由占位页明确回 404 JSON 便于调试；两种构建状态下都不能变成服务端错误。
 func TestUnknownAPIPathFallsBackToFrontend(t *testing.T) {
 	s := newTestServer(t)
 	w := do(t, s, "GET", "/api/nope", "")
 	if w.Code >= 500 {
 		t.Fatalf("状态码 = %d，不应是服务端错误", w.Code)
 	}
-	if strings.Contains(w.Body.String(), `"error"`) {
-		t.Errorf("未匹配的 /api/ 路径不该返回错误体：%s", w.Body.String())
+	if web.HasBuild() {
+		if strings.Contains(w.Body.String(), `"error"`) {
+			t.Errorf("未匹配的 /api/ 路径不该返回错误体：%s", w.Body.String())
+		}
+		return
+	}
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("未构建前端时状态码 = %d，应为 404", w.Code)
 	}
 }

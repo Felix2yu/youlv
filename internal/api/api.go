@@ -94,11 +94,14 @@ func (s *Server) routes() {
 	}
 
 	// 探活端点必须免鉴权，且不能依赖数据库可用。
-	s.mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
+	// /healthz 是跨仓库统一探活入口（见 .github/docs/api-contract.md），/api/health 保留为别名。
+	health := func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok": true, "version": s.version, "service": "youlv",
 		})
-	})
+	}
+	s.mux.HandleFunc("GET /healthz", health)
+	s.mux.HandleFunc("GET /api/health", health)
 
 	s.mux.HandleFunc("GET /api/meta", h(s.meta))
 
