@@ -1,8 +1,10 @@
 {
+  "id": "/",
   "name": "游履",
   "short_name": "游履",
   "description": "记录每天到过哪里，把走过的路攒成一份自己的地图。",
   "lang": "zh-CN",
+  "dir": "ltr",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
