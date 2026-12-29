@@ -18,11 +18,17 @@ type Config struct {
 	TZ      *time.Location
 	Dev     bool // true 时前端回退读磁盘 web/dist
 	WebDir  string
-	// Token 非空时，除 /api/health 外的所有接口都要带上它。
+	// Token 非空时，/api/（/api/health 除外）与 /mcp 都要带上它。
 	// 留空表示不鉴权（默认，与 1.x 行为一致）——自托管在可信内网是合理的，
 	// 但一旦端口暴露到公网就是「任何人都能清空你的轨迹」，所以启动日志会明确说出来。
-	Token   string
-	Version string
+	Token string
+	// MCPWrite 为真时 MCP 服务注册写工具（新增/修改/删除到访）。
+	// 默认只读：AI 客户端默认只能查，开写是显式选择。
+	MCPWrite bool
+	// MCPRedactCoords 为真时 MCP 输出中的经纬度统一脱敏到 1 位小数（约 11 km 粒度），
+	// 隐藏精确坐标；只影响 MCP 工具与资源返回，不影响 Web/REST 与写工具入参。
+	MCPRedactCoords bool
+	Version         string
 }
 
 const (
@@ -34,12 +40,14 @@ const (
 // 而不是顺手创建一个空库产出一个空备份（契约见 .github/docs/backup.md）。
 func Resolve() (*Config, error) {
 	c := &Config{
-		Addr:    getenv("YOULV_ADDR", DefaultAddr),
-		DataDir: getenv("YOULV_DATA_DIR", "data"),
-		TZName:  getenv("YOULV_TZ", DefaultTZ),
-		Dev:     getenv("YOULV_DEV", "") == "1",
-		WebDir:  getenv("YOULV_WEB_DIR", ""),
-		Token:   getenv("YOULV_TOKEN", ""),
+		Addr:            getenv("YOULV_ADDR", DefaultAddr),
+		DataDir:         getenv("YOULV_DATA_DIR", "data"),
+		TZName:          getenv("YOULV_TZ", DefaultTZ),
+		Dev:             getenv("YOULV_DEV", "") == "1",
+		WebDir:          getenv("YOULV_WEB_DIR", ""),
+		Token:           getenv("YOULV_TOKEN", ""),
+		MCPWrite:        getenv("YOULV_MCP_WRITE", "") == "1",
+		MCPRedactCoords: getenv("YOULV_MCP_REDACT_COORDS", "") == "1",
 	}
 	c.DBPath = getenv("YOULV_DB", filepath.Join(c.DataDir, "youlv.db"))
 

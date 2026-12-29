@@ -19,14 +19,14 @@ func newTestServer(t *testing.T) *Server {
 	tz := time.FixedZone("Asia/Shanghai", 8*3600)
 	conn := testdb.New(t)
 	// 令牌留空：测试走的是不鉴权路径，鉴权本身另有用例覆盖。
-	return New(store.New(conn, tz), importer.New(conn, t.TempDir(), tz), "test", "")
+	return New(store.New(conn, tz), importer.New(conn, t.TempDir(), tz), "test", "", nil)
 }
 
 // 配了令牌之后，除探活外的接口必须带令牌才能访问。
 func TestTokenGateProtectsAPI(t *testing.T) {
 	tz := time.FixedZone("Asia/Shanghai", 8*3600)
 	conn := testdb.New(t)
-	s := New(store.New(conn, tz), importer.New(conn, t.TempDir(), tz), "test", "secret")
+	s := New(store.New(conn, tz), importer.New(conn, t.TempDir(), tz), "test", "secret", nil)
 
 	if w := do(t, s, "GET", "/api/meta", ""); w.Code != http.StatusUnauthorized {
 		t.Errorf("不带令牌：状态码 = %d，应为 401", w.Code)

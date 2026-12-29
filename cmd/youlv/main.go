@@ -16,6 +16,7 @@ import (
 	"github.com/Felix2yu/youlv/internal/config"
 	"github.com/Felix2yu/youlv/internal/db"
 	"github.com/Felix2yu/youlv/internal/importer"
+	youmcp "github.com/Felix2yu/youlv/internal/mcp"
 	"github.com/Felix2yu/youlv/internal/store"
 )
 
@@ -94,7 +95,14 @@ func main() {
 	if cfg.Token == "" {
 		log.Print("注意：未设置 YOULV_TOKEN，接口不做任何鉴权——请勿直接暴露到公网")
 	}
-	srv := api.New(st, imp, version, cfg.Token)
+	if cfg.MCPWrite {
+		log.Print("MCP 写工具已开启（YOULV_MCP_WRITE=1）：AI 客户端可新增/修改/删除到访")
+	}
+	if cfg.MCPRedactCoords {
+		log.Print("MCP 坐标脱敏已开启（YOULV_MCP_REDACT_COORDS=1）：输出经纬度四舍五入到 1 位小数（约 11 km）")
+	}
+	mcpHandler := youmcp.HTTPHandler(&youmcp.Deps{Store: st, Imp: imp, Write: cfg.MCPWrite, RedactCoords: cfg.MCPRedactCoords, TZ: cfg.TZ})
+	srv := api.New(st, imp, version, cfg.Token, mcpHandler)
 
 	httpSrv := &http.Server{
 		Addr:         cfg.Addr,

@@ -29,9 +29,15 @@ type Server struct {
 }
 
 // New 构造路由表。token 非空时开启接口鉴权（见 tokenGate）。
-func New(st *store.Store, imp *importer.Service, version string, token string) *Server {
+// mcpHandler 非空时挂在 /mcp（GET/POST/DELETE），与 /api/ 共用同一个令牌门禁。
+func New(st *store.Store, imp *importer.Service, version string, token string, mcpHandler http.Handler) *Server {
 	s := &Server{st: st, imp: imp, mux: http.NewServeMux(), version: version}
 	s.routes()
+	if mcpHandler != nil {
+		for _, method := range []string{"GET", "POST", "DELETE"} {
+			s.mux.Handle(method+" /mcp", mcpHandler)
+		}
+	}
 	// 未匹配 /api/ 的路径一律回前端（SPA 深链由前端路由接管）。
 	s.mux.Handle("/", web.Handler())
 	s.root = s.recoverer(tokenGate(token, s.mux))
@@ -51,7 +57,9 @@ func tokenGate(token string, next http.Handler) http.Handler {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/api/health" {
+		protected := (strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/health") ||
+			r.URL.Path == "/mcp"
+		if !protected {
 			next.ServeHTTP(w, r)
 			return
 		}
