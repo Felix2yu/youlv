@@ -1,6 +1,11 @@
 # 修复 Dependabot 告警：
 # - cross-spawn <7.1.1（critical/high，经 eslint、foreground-child 引入）
 # - js-yaml <4.3.3（high，经 @eslint/eslintrc 引入）
+# - minimatch <11.0.25（medium，经 eslint/glob 引入）
+# - glob <15.0.14（medium/low，经 workbox-build 引入）
 overrides:
   cross-spawn@>=7.0.0 <7.1.1: ^7.1.1
   js-yaml@>=4.0.0 <4.3.3: ^4.3.3
+  minimatch@>=7.0.0 <11.0.25: ^11.0.25
+  glob@>=9.2.0 <15.0.14: ^15.0.14
+  semver@>=6.0.0 <6.3.2: ^6.3.2
