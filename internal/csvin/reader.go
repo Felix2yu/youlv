@@ -145,8 +145,9 @@ func Decode(name string, r io.Reader) (*File, []Issue, error) {
 	br := bufio.NewReader(bytes.NewReader(raw))
 
 	h := sha256.New()
-	var buf bytes.Buffer
-	rd := csv.NewReader(io.TeeReader(br, io.MultiWriter(h, &buf)))
+	// 哈希边读边算，不再把整份全文再拷贝一份进 bytes.Buffer（原先只用来取
+	// 文件大小，现直接用 len(raw)）。
+	rd := csv.NewReader(io.TeeReader(br, h))
 	rd.FieldsPerRecord = -1 // 字段数不齐不报错，交给下面的补齐逻辑
 	rd.LazyQuotes = true    // 中文文本里可能有裸引号
 	rd.TrimLeadingSpace = true
@@ -161,7 +162,7 @@ func Decode(name string, r io.Reader) (*File, []Issue, error) {
 		}
 		return nil, nil, fmt.Errorf("解析 CSV 表头失败: %w", err)
 	}
-	if len(bytes.TrimSpace(buf.Bytes())) == 0 {
+	if len(bytes.TrimSpace(raw)) == 0 {
 		return nil, nil, ErrEmptyFile
 	}
 
@@ -174,6 +175,13 @@ func Decode(name string, r io.Reader) (*File, []Issue, error) {
 
 	var issues []Issue
 	rowNo := 0
+	// 按换行数估算记录条数预分配（上限 20 万，避免异常文件过度分配）。
+	rowCap := bytes.Count(raw, []byte{'\n'}) + 1
+	if rowCap > 200_000 {
+		rowCap = 200_000
+	}
+	f.Records = make([][]string, 0, rowCap)
+	f.LineOf = make([]int, 0, rowCap)
 	for {
 		row, err := rd.Read()
 		if errors.Is(err, io.EOF) {
@@ -198,7 +206,7 @@ func Decode(name string, r io.Reader) (*File, []Issue, error) {
 		f.LineOf = append(f.LineOf, line)
 	}
 
-	f.Size = int64(buf.Len())
+	f.Size = int64(len(raw))
 	f.Sha256 = fmt.Sprintf("%x", h.Sum(nil))
 	return f, issues, nil
 }
@@ -226,6 +234,16 @@ func fitRow(row []string, width int, issues *[]Issue, rowNo, line int) []string 
 	return row[:width]
 }
 
+// isASCII 判断字符串是否全为 ASCII 字符。
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
 func sanitizeAll(in []string) []string {
 	out := make([]string, len(in))
 	for i, s := range in {
@@ -237,6 +255,10 @@ func sanitizeAll(in []string) []string {
 // sanitize 修掉非法 UTF-8，并做 NFKC 归一（全角转半角靠它）。
 // 表头与字段值都走这里，保证入库字符串一致。
 func sanitize(s string) string {
+	if isASCII(s) {
+		// 纯 ASCII 必为合法 UTF-8 且已是 NFKC 形式，直通原串避免分配。
+		return s
+	}
 	if utf8.ValidString(s) {
 		return norm.NFKC.String(s)
 	}

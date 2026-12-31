@@ -1,6 +1,7 @@
 package importer
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -63,7 +64,7 @@ func (s *Service) Preview(ctx context.Context, files []UploadedFile, opt Options
 	decoded := make([]*csvin.File, 0, len(files))
 	detects := make([]*csvin.DetectResult, 0, len(files))
 	for _, uf := range files {
-		f, decIssues, err := csvin.Decode(uf.Name, strings.NewReader(string(uf.Content)))
+		f, decIssues, err := csvin.Decode(uf.Name, bytes.NewReader(uf.Content))
 		if err != nil {
 			rep.Blocking = append(rep.Blocking, fmt.Sprintf("%s：%v", uf.Name, err))
 			continue
