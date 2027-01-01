@@ -1,5 +1,7 @@
 dist/
 node_modules/
+.svelte-kit/
+.svelte-check/
 pnpm-lock.yaml
 # 由 .github/scripts/sync-web-preset.py 逐字节同步的只读传输层副本，不要在本仓格式化
 src/lib/http-client.ts

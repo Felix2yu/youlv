@@ -89,3 +89,31 @@ export function viewBounds(
   const b = unproject(v.cx + halfW * (1 + m), v.cy + halfH * (1 + m));
   return { west: a.lon, north: a.lat, east: b.lon, south: b.lat };
 }
+
+/**
+ * 把范围撑到至少 0.01°（约 1 公里）。
+ *
+ * 只有一个地点时 west===east、south===north，范围退化成一个点：
+ * 自绘层会算出天文数字的缩放倍数，Leaflet 则直接顶到 maxZoom，
+ * 两种情况看上去都像「地图坏了」。
+ */
+export function spreadBox(b: { south: number; west: number; north: number; east: number }): {
+  south: number;
+  west: number;
+  north: number;
+  east: number;
+} {
+  const min = 0.01;
+  let { west, east, south, north } = b;
+  if (east - west < min) {
+    const c = (east + west) / 2;
+    west = c - min / 2;
+    east = c + min / 2;
+  }
+  if (north - south < min) {
+    const c = (north + south) / 2;
+    south = c - min / 2;
+    north = c + min / 2;
+  }
+  return { west, south, east, north };
+}

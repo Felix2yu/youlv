@@ -5,7 +5,8 @@ const config = {
   singleQuote: true,
   trailingComma: 'none',
   printWidth: 100,
-  plugins: ['prettier-plugin-tailwindcss'],
+  plugins: ['prettier-plugin-svelte', 'prettier-plugin-tailwindcss'],
+  overrides: [{ files: '*.svelte', options: { parser: 'svelte' } }],
   tailwindStylesheet: './src/index.css'
 };
 

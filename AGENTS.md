@@ -4,7 +4,7 @@
 
 ## 项目
 
-「游履」（youlv）：自托管的生活足迹记录应用。Go + SQLite 后端（标准库 `net/http`，**不引入 chi/gin**）、React 19 + Vite 8 + Tailwind v4 前端，前端产物经 `go:embed` 内嵌为单二进制。
+「游履」（youlv）：自托管的生活足迹记录应用。Go + SQLite 后端（标准库 `net/http`，**不引入 chi/gin**）、Svelte 5（SvelteKit 3 + adapter-static）+ Vite 8 + Tailwind v4 前端，前端产物经 `go:embed` 内嵌为单二进制。
 
 ## 目录结构
 

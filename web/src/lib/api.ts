@@ -64,9 +64,10 @@ function authHeaders(extra?: HeadersInit): Record<string, string> {
 export class ApiError extends Error {
   constructor(
     message: string,
-    readonly status: number
+    readonly status: number,
+    options?: { cause?: unknown }
   ) {
-    super(message);
+    super(message, options);
     this.name = 'ApiError';
   }
 }
@@ -100,8 +101,8 @@ async function json<T>(path: string, init?: RequestOptions): Promise<T> {
     if (e instanceof TransportApiError) {
       // fetch 只在网络层失败时 reject（服务没起、断网），传输层归一为 status=0/NETWORK；
       // 沿用本仓旧文案，别让英文 "Failed to fetch" 直接出现在中文界面上。
-      if (e.code === 'NETWORK') throw new Error('连不上服务，检查一下它还跑着吗');
-      throw new ApiError(e.message, e.status);
+      if (e.code === 'NETWORK') throw new Error('连不上服务，检查一下它还跑着吗', { cause: e });
+      throw new ApiError(e.message, e.status, { cause: e });
     }
     throw e;
   }

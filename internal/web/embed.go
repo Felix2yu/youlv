@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// 必须用 all: 前缀：构建产物里存在以 _ 和 . 开头的条目（如 Vite 的
-// assets/ 下文件、.vite/manifest.json），而 go:embed 默认排除它们——
+// 必须用 all: 前缀：构建产物里存在以 _ 和 . 开头的条目（SvelteKit 的
+// _app/ 资源目录就是下划线开头），而 go:embed 默认排除它们——
 // 少了 all: 会在运行时才发现某些资源 404。
 //
 //go:embed all:dist
@@ -39,7 +39,8 @@ func Handler() http.Handler {
 	fileServer := http.FileServer(http.FS(FS()))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// 静态资源（带哈希文件名）可长期缓存；HTML 必须每次校验。
-		if strings.HasPrefix(r.URL.Path, "/assets/") {
+		// _app/ 是 SvelteKit 产物的资源目录（文件名带内容哈希）；assets/ 保留兼容。
+		if strings.HasPrefix(r.URL.Path, "/_app/") || strings.HasPrefix(r.URL.Path, "/assets/") {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else {
 			w.Header().Set("Cache-Control", "no-cache")

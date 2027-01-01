@@ -4,6 +4,8 @@
 # 只留一个 .gitkeep：让没跑过 scripts/build.sh 的机器上 //go:embed all:dist 也能编译
 !/internal/web/dist/.gitkeep
 /web/dist/
+# SvelteKit 的生成物（svelte-kit sync 与 vite build 的中间产物），只在本地存在
+/web/.svelte-kit/
 
 # 依赖
 /web/node_modules/
